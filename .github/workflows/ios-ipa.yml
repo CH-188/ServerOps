@@ -1,0 +1,80 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 生成占位图标（仓库里没有二进制图标时）
+        run: |
+          ICON=ServerOps/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+          if [ ! -f "$ICON" ]; then
+            python3 - <<'PY'
+          import struct, zlib
+          w = h = 1024
+          raw = b''.join(b'\x00' + bytes([24, 90, 160, 255]) * w for _ in range(h))
+          def chunk(tag, data):
+              c = struct.pack('>I', len(data)) + tag + data
+              return c + struct.pack('>I', zlib.crc32(tag + data) & 0xffffffff)
+          png = b'\x89PNG\r\n\x1a\n'
+          png += chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0))
+          png += chunk(b'IDAT', zlib.compress(raw))
+          png += chunk(b'IEND', b'')
+          open('ServerOps/Assets.xcassets/AppIcon.appiconset/icon-1024.png', 'wb').write(png)
+          PY
+          fi
+          ls -lh "$ICON"
+
+      - name: 安装 XcodeGen
+        run: brew install xcodegen
+
+      - name: 生成工程
+        run: xcodegen generate
+
+      - name: 编译（不签名）
+        run: |
+          xcodebuild \
+            -project ServerOps.xcodeproj \
+            -scheme ServerOps \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/ServerOps.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            archive
+
+      - name: 打包成未签名 IPA
+        run: |
+          mkdir -p build/Payload
+          cp -R build/ServerOps.xcarchive/Products/Applications/ServerOps.app build/Payload/
+          cd build
+          zip -qry ServerOps-unsigned.ipa Payload
+          ls -lh ServerOps-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ServerOps-unsigned-ipa
+          path: build/ServerOps-unsigned.ipa
+          retention-days: 14
+
+      - name: 发布到 Release（公开下载）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view ipa-latest >/dev/null 2>&1; then
+            gh release create ipa-latest --title "ServerOps 未签名 IPA" --notes "GitHub Actions 自动编译的未签名 IPA，用全能签等工具签名后安装。"
+          fi
+          gh release upload ipa-latest build/ServerOps-unsigned.ipa --clobber
