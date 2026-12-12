@@ -61,7 +61,7 @@ final class AppModel {
         var firstError: String?
         for profile in servers {
             do {
-                try await refresh(profile)
+                try await refresh(profile: profile)
             } catch {
                 if firstError == nil { firstError = "\(profile.name)：\(error.localizedDescription)" }
             }

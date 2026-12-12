@@ -5,7 +5,7 @@ import Foundation
 final class DemoSession: SSHSession {
     let profileID: UUID
     private(set) var isConnected = false
-    private let started = Date()
+    private static let started = Date()
 
     init(profile: ServerProfile) {
         self.profileID = profile.id
