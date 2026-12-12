@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
@@ -88,6 +89,7 @@ struct ServerEditorView: View {
     @State private var profile: ServerProfile
     @State private var secret = ""
     @State private var keepSecret = true
+    @State private var generatedPublicKey = ""
     private let isNew: Bool
 
     init(original: ServerProfile) {
@@ -130,6 +132,26 @@ struct ServerEditorView: View {
                         Text("粘贴 Ed25519 私钥（-----BEGIN OPENSSH PRIVATE KEY----- 开头）")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
+                        Button {
+                            let pair = SSHKeyGenerator.generate()
+                            secret = pair.privateKeyPEM
+                            generatedPublicKey = pair.publicKeyLine
+                        } label: {
+                            Label("在手机上生成新密钥", systemImage: "key.fill")
+                        }
+                        if !generatedPublicKey.isEmpty {
+                            Text(generatedPublicKey)
+                                .font(.caption2.monospaced())
+                                .textSelection(.enabled)
+                            Button {
+                                UIPasteboard.general.string = generatedPublicKey
+                            } label: {
+                                Label("复制公钥", systemImage: "doc.on.doc")
+                            }
+                            Text("私钥已填入上方，点保存后只存本机钥匙串。把公钥发给小智加到服务器（如 Uppcoder）就能连；私钥不要发给任何人。")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 } header: {
                     Text("凭证")
